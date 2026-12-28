@@ -14,7 +14,7 @@ import (
 // with bash -e, and runs its next step whatever the hook ends with, as it does
 // for a step marked always(). It returns what the job printed and whether that
 // step ran.
-func runAsRunner(t testing.TB, hook string, env []string) (string, bool) {
+func runAsRunner(t *testing.T, hook string, env []string) (string, bool) {
 	t.Helper()
 	cmd := testrun.Command(t, "bash", "-c", "bash -e \"$1\"\necho the next step ran", "worker", hook)
 	cmd.Env = env

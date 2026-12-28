@@ -13,7 +13,7 @@ import (
 // ScriptHandler.cs, 2.338.1, dot-sourcing a .ps1 hook): the job process starts
 // it, and runs its next step whatever the hook ends with, as it does for a step
 // marked always(). It returns what the job printed and whether that step ran.
-func runAsRunner(t testing.TB, hook string, env []string) (string, bool) {
+func runAsRunner(t *testing.T, hook string, env []string) (string, bool) {
 	t.Helper()
 	powershell, _ := windowsPowerShell(t)
 	worker := filepath.Join(t.TempDir(), "worker.ps1")
