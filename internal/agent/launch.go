@@ -95,7 +95,7 @@ func (kvmProvider) launch(a *AgentRun) runnerLaunch {
 // runner-up beside it, whatever the runner's home folder is then.
 const (
 	tartGuest = "$HOME/.runner-up"
-	tartGuard = "#!/bin/bash\nexec \"$(dirname \"$0\")/runner-up\" fork-guard\n"
+	tartGuard = "#!/bin/bash\n\"$(dirname \"$0\")/runner-up\" fork-guard" + bashRefusal
 )
 
 func (tartProvider) launch(a *AgentRun) runnerLaunch {
@@ -106,13 +106,13 @@ func (tartProvider) launch(a *AgentRun) runnerLaunch {
 // runner-up's own program, so its hook runs the guest program's guard.
 const (
 	linuxGuestDir   = "/opt/runner-up"
-	linuxGuestGuard = "#!/bin/bash\nexec /usr/bin/python3 " + linuxGuestDir + "/guest.py guard\n"
+	linuxGuestGuard = "#!/bin/bash\n/usr/bin/python3 " + linuxGuestDir + "/guest.py guard" + bashRefusal
 )
 
 // A Windows guest runs runner-up's own program, which its guest program
 // copies from the seed disc into $dir, a folder in the user's profile, beside
 // the hook. The runner runs a .ps1 hook with pwsh, or powershell without it.
-const windowsGuestGuard = "& (Join-Path $PSScriptRoot '" + windowsGuestRunner + "') fork-guard\nexit $LASTEXITCODE\n"
+const windowsGuestGuard = "& (Join-Path $PSScriptRoot '" + windowsGuestRunner + "') fork-guard" + psRefusal
 
 func (hypervProvider) launch(a *AgentRun) runnerLaunch {
 	if a.Guest == config.GuestWindows {

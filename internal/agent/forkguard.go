@@ -12,9 +12,18 @@ import (
 )
 
 // The fork guard is every runner's job-started hook, so a job from another
-// repository's pull request runs nothing: the runner fails the job at "Set up
-// runner", before any of its steps. runner-up runs it on every provider unless
-// allowForkPullRequests is set. It reads only the job's event file, which the
+// repository's pull request runs none of its steps. runner-up runs it on every
+// provider unless allowForkPullRequests is set.
+//
+// A failed hook is not enough for that: GitHub's runner only marks the job
+// failed and still runs each later step whose condition holds, such as
+// always(), failure() and an action's pre script. So a hook that does not
+// allow the job kills the process that started it, the runner's job process
+// (Runner.Worker), before that process can run anything else. The runner
+// reports the job failed as a crashed job. The kill is in the hook scripts
+// themselves, so it also covers a guard that fails to run at all.
+//
+// The guard reads only the job's event file, which the
 // runner writes from GitHub's payload just before the hook runs; a workflow
 // cannot point the hook at another file, since the hook's environment is the
 // runner's, not the job's.
@@ -30,10 +39,21 @@ import (
 // Every other job is allowed. A job started by a comment names no head
 // repository and is allowed.
 
+// bashRefusal ends a bash hook after its guard command: unless the guard
+// allowed the job, it kills the hook's parent, the runner's job process. The
+// runner starts the hook's bash directly, so $PPID is that process.
+const bashRefusal = " && exit 0\nkill -KILL \"$PPID\"\nexit 1\n"
+
+// psRefusal is bashRefusal for a PowerShell hook. Windows PowerShell's process
+// objects name no parent, so it asks CIM.
+const psRefusal = "\nif ($LASTEXITCODE -eq 0) { exit 0 }\n" +
+	"Stop-Process -Force -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId\n" +
+	"exit 1\n"
+
 // The runner runs a hook by its file extension, so the hook it is given is a
-// two-line script that runs this program's fork-guard command.
+// script that runs this program's fork-guard command.
 func ForkGuardHook(agent string) string {
-	return "#!/bin/bash\nexec " + quote.ShQuote(agent) + " fork-guard\n"
+	return "#!/bin/bash\n" + quote.ShQuote(agent) + " fork-guard" + bashRefusal
 }
 
 // errUnreadableEvent refuses an event file that is not one JSON object alone.
