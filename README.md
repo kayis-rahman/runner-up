@@ -1454,6 +1454,12 @@ request, a follow-on run of one (`workflow_run`), and a job whose event it
 cannot read. It allows every other job from the repository itself. Set
 `allowForkPullRequests` to `true` only if you trust every pull request.
 
+A refused job runs none of its steps. GitHub's runner would still run steps
+marked `always()` or `failure()` and actions' pre scripts after a failed hook,
+so the hook kills the runner's job process. GitHub then shows the job as failed
+because its runner crashed, and the guard's reason may be missing from the
+job's log.
+
 ## Trade-offs
 
 - **Docker places share the machine's kernel.** A job that escapes its
@@ -1475,7 +1481,7 @@ cannot read. It allows every other job from the repository itself. Set
 - **Every place but a Docker place downloads the runner.** Each machine
   downloads the runner release once, checks it against a pinned checksum, and
   keeps it; a Hyper-V VM or an Apple container guest downloads and checks it
-  afresh for each job. The version is pinned (2.338.1), and runners never
+  afresh for each job. The version is pinned (2.339.1), and runners never
   update themselves.
 - **A check is only as good as its last run.** A machine that starts failing
   keeps taking jobs until its timer runs the check again and the coordinator

@@ -708,7 +708,7 @@ func accountJobFiles(zip, sum, program string, req JobRequest) map[string][]byte
 // accountGuardScript is the fork guard as the runner runs a hook: a
 // PowerShell script that runs this program's fork-guard command.
 func accountGuardScript(program string) string {
-	return "& " + psQuote(program) + " fork-guard\nexit $LASTEXITCODE\n"
+	return "& " + psQuote(program) + " fork-guard" + psRefusal
 }
 
 // psQuote quotes s as a PowerShell single-quoted string.

@@ -53,8 +53,8 @@ func windowsPowerShell(t *testing.T) (string, []string) {
 }
 
 // standInRunner is a runner archive whose run.cmd prints the registration,
-// the hook and the size it was given, runs the hook as the runner runs a .ps1
-// hook on the event files FORK_EVENT and OWN_EVENT name, and ends with 7.
+// the hook and the size it was given, then runs a job on each of the event
+// files FORK_EVENT and OWN_EVENT name, and ends with 7.
 func standInRunner(t *testing.T) []byte {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "runner.zip")
@@ -67,18 +67,26 @@ func standInRunner(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hook := `powershell -NoProfile -NonInteractive -command ". '%ACTIONS_RUNNER_HOOK_JOB_STARTED%'"` + "\r\n"
+	// worker.ps1 is the runner's job process: it starts the hook and then
+	// runs a step whatever the hook ends with, as for one marked always().
+	worker := "powershell -NoProfile -NonInteractive -File \"%~dp0worker.ps1\"\r\n"
 	w.Write([]byte("@echo off\r\n" +
 		"echo registration=%ACTIONS_RUNNER_INPUT_JITCONFIG%\r\n" +
 		"echo hook=%ACTIONS_RUNNER_HOOK_JOB_STARTED%\r\n" +
 		"echo size=%RUNNER_UP_CORES% %RUNNER_UP_MEMORY_MB%\r\n" +
 		"if not defined ACTIONS_RUNNER_HOOK_JOB_STARTED exit /b 7\r\n" +
 		"set GITHUB_EVENT_NAME=pull_request\r\n" +
-		"set GITHUB_EVENT_PATH=%FORK_EVENT%\r\n" + hook +
-		"echo fork=%ERRORLEVEL%\r\n" +
-		"set GITHUB_EVENT_PATH=%OWN_EVENT%\r\n" + hook +
-		"echo own=%ERRORLEVEL%\r\n" +
+		"set GITHUB_EVENT_PATH=%FORK_EVENT%\r\n" +
+		"set JOB=fork\r\n" + worker +
+		"set GITHUB_EVENT_PATH=%OWN_EVENT%\r\n" +
+		"set JOB=own\r\n" + worker +
 		"exit /b 7\r\n"))
+	w, err = zw.Create("worker.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("powershell -NoProfile -NonInteractive -command \". '$env:ACTIONS_RUNNER_HOOK_JOB_STARTED'\"\r\n" +
+		"\"$env:JOB job ran its step\"\r\n"))
 	zw.Close()
 	f.Close()
 	b, err := os.ReadFile(path)
@@ -199,12 +207,16 @@ func TestWindowsGuestRunsOnlyThePinnedRunnerWithTheForkGuard(t *testing.T) {
 	}
 	got := lines(port)
 	hook := filepath.Join(home, "runner-up", guardFile)
-	for k, want := range map[string]string{"registration": registration, "hook": hook, "size": "4 8192", "fork": "1", "own": "0"} {
+	for k, want := range map[string]string{"registration": registration, "hook": hook, "size": "4 8192"} {
 		if got[k] != want {
 			t.Errorf("the runner's %s is %q, want %q:\n%s", k, got[k], want, port)
 		}
 	}
+	if strings.Contains(port, "fork job ran its step") {
+		t.Errorf("a step of the fork's job ran after the guard refused it:\n%s", port)
+	}
 	for _, want := range []string{
+		"own job ran its step\n",
 		"runner-up guest: starting the runner\n",
 		"runner-up refuses this job: pull request from a-contributor/tool.",
 		"runner-up: pull_request job from this repository; allowed\n",
