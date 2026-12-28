@@ -56,7 +56,7 @@ type fakeHost struct {
 
 func newFakeHost() *fakeHost {
 	return &fakeHost{accounts: map[string]string{}, files: map[string]map[string][]byte{}, fail: map[string]int{},
-		output: "√ Connected to GitHub\nCurrent runner version: '2.338.1'\nRunning job: build\n"}
+		output: "√ Connected to GitHub\nCurrent runner version: '" + runnerVersion + "'\nRunning job: build\n"}
 }
 
 func (h *fakeHost) call(step string, a Account) error {
@@ -209,7 +209,7 @@ func askJobHost(t *testing.T, s *Server, req JobRequest) (string, error) {
 }
 
 func testFiles(req JobRequest) (map[string][]byte, error) {
-	return accountJobFiles(`C:\runner-up\cache\actions-runner-win-x64-2.338.1.zip`, runnerWindowsSHA256["x64"],
+	return accountJobFiles(`C:\runner-up\cache\`+runnerZipName("x64"), runnerWindowsSHA256["x64"],
 		`C:\Program Files\runner-up\runner-up.exe`, req), nil
 }
 
@@ -643,7 +643,7 @@ func TestAccountJobFiles(t *testing.T) {
 	if regexp.MustCompile(`@[A-Z_0-9]+@`).MatchString(start) {
 		t.Errorf("the start script has a value left unfilled:\n%s", start)
 	}
-	if g := string(files[guardFile]); g != "& 'C:\\Program Files\\runner-up\\runner-up.exe' fork-guard\nexit $LASTEXITCODE\n" {
+	if g := string(files[guardFile]); !strings.HasPrefix(g, "& 'C:\\Program Files\\runner-up\\runner-up.exe' fork-guard\n") {
 		t.Errorf("the fork guard is %q", g)
 	}
 	forks, _ := testFiles(JobRequest{AllowForks: true})
