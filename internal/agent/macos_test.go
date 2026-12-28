@@ -294,12 +294,11 @@ func (m *mac) touch(name string) { os.WriteFile(filepath.Join(m.dir, name), nil,
 func (m *mac) vm(name string) string { return filepath.Join(m.dir, "tart", "vms", name) }
 
 // guard runs a job-started hook with a saved event as the runner would, and
-// says whether it allowed the job.
+// says whether the job reached its first step.
 func guard(t *testing.T, hook, event string) bool {
 	t.Helper()
-	cmd := testrun.Command(t, "bash", hook)
-	cmd.Env = append(os.Environ(), "GITHUB_EVENT_PATH="+filepath.Join("testdata", "events", event))
-	return cmd.Run() == nil
+	_, ran := runAsRunner(t, hook, append(os.Environ(), "GITHUB_EVENT_PATH="+filepath.Join("testdata", "events", event)))
+	return ran
 }
 
 const sequoia = "ghcr.io/cirruslabs/macos-sequoia-base:latest"

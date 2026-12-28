@@ -643,7 +643,7 @@ func TestAccountJobFiles(t *testing.T) {
 	if regexp.MustCompile(`@[A-Z_0-9]+@`).MatchString(start) {
 		t.Errorf("the start script has a value left unfilled:\n%s", start)
 	}
-	if g := string(files[guardFile]); g != "& 'C:\\Program Files\\runner-up\\runner-up.exe' fork-guard\nexit $LASTEXITCODE\n" {
+	if g := string(files[guardFile]); !strings.HasPrefix(g, "& 'C:\\Program Files\\runner-up\\runner-up.exe' fork-guard\n") {
 		t.Errorf("the fork guard is %q", g)
 	}
 	forks, _ := testFiles(JobRequest{AllowForks: true})

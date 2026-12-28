@@ -3,11 +3,12 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/kunchenguid/runner-up/internal/config"
 	"github.com/kunchenguid/runner-up/internal/testbin"
-	"github.com/kunchenguid/runner-up/internal/testrun"
 )
 
 // Intent (README, "Pull requests from forks"): every place's runner starts
@@ -18,8 +19,8 @@ import (
 // pull request, renamed (testdata/events).
 //
 // The rule is plain Go, so these tests run the fork-guard command in this
-// process, as the hook's environment gives it the event; one test runs the
-// hook a runner is given, to show it reaches the command.
+// process, as the hook's environment gives it the event; the hook tests run
+// the hooks places give their runners.
 
 func event(name string) string { return filepath.Join("testdata", "events", name) }
 
@@ -97,33 +98,112 @@ func TestForkGuardRefusesTrailingValues(t *testing.T) {
 	}
 }
 
-// The hook a place gives its runner is a script the runner runs by bash; it
-// runs the agent's fork-guard command with the runner's environment, so a
-// fork's job fails and the repository's own job starts.
+// A job the guard refuses runs no step at all, on any place, always() steps
+// and actions' pre scripts included: GitHub's runner runs those after a failed
+// job-started hook, so the hook ends the runner's job process. The
+// repository's own job goes on. Each place's own hook runs here as its runner
+// would run it (runAsRunner), its guest paths pointed into a folder of this
+// computer; a Linux place's bash hook is skipped on Windows, and a Windows
+// place's PowerShell hook runs only there.
 func TestRunnersHookRunsTheForkGuard(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "fork-guard.sh")
-	if err := os.WriteFile(path, []byte(ForkGuardHook(testbin.Build(t, ""))), 0o755); err != nil {
+	program := testbin.Build(t, "")
+	for _, tc := range []struct {
+		provider, guest string
+	}{
+		{provider: config.ProviderDocker},
+		{provider: config.ProviderHost},
+		{provider: config.ProviderKVM},
+		{provider: config.ProviderTart},
+		{provider: config.ProviderContainer},
+		{provider: config.ProviderHyperV, guest: config.GuestLinux},
+		{provider: config.ProviderHyperV, guest: config.GuestWindows},
+		{provider: config.ProviderAccount},
+	} {
+		t.Run(strings.TrimSuffix(tc.provider+"-"+tc.guest, "-"), func(t *testing.T) {
+			windows := tc.provider == config.ProviderAccount || tc.guest == config.GuestWindows
+			if windows != (runtime.GOOS == "windows") {
+				t.Skip("this place's hook runs on the other system")
+			}
+			p, err := providerFor(tc.provider)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			a := &AgentRun{Provider: tc.provider, Guest: tc.guest, Place: "mini-1", StateDir: dir, Self: program}
+			l := p.launch(a)
+			guard := l.Guard
+			switch {
+			case tc.provider == config.ProviderDocker:
+				guard = strings.ReplaceAll(guard, dockerGuest+"/runner-up", program)
+			case tc.provider == config.ProviderKVM:
+				guard = strings.ReplaceAll(guard, kvmGuest+"/runner-up", program)
+			case tc.provider == config.ProviderTart:
+				// The clone's hook runs the runner-up beside it.
+				if err := os.Symlink(program, filepath.Join(dir, "runner-up")); err != nil {
+					t.Fatal(err)
+				}
+			case tc.guest == config.GuestWindows:
+				// The guest program copies runner-up beside the hook.
+				b, err := os.ReadFile(program)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, windowsGuestRunner), b, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case tc.provider == config.ProviderContainer || tc.guest == config.GuestLinux:
+				py := python(t)
+				source, err := linuxGuest("x64", l)
+				if err != nil {
+					t.Fatal(err)
+				}
+				guest := filepath.Join(dir, "guest.py")
+				if err := os.WriteFile(guest, []byte(source), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				guard = strings.NewReplacer("/usr/bin/python3", py+" -I", linuxGuestDir+"/guest.py", guest).Replace(guard)
+			}
+			hook := filepath.Join(dir, filepath.Base(strings.ReplaceAll(l.Hook, `\`, "/")))
+			if err := os.WriteFile(hook, []byte(guard), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			run := func(file, name string) (string, bool) {
+				var env []string
+				for _, kv := range os.Environ() {
+					if !strings.HasPrefix(kv, "GITHUB_EVENT_") {
+						env = append(env, kv)
+					}
+				}
+				path, err := filepath.Abs(event(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return runAsRunner(t, hook, append(env, "GITHUB_EVENT_NAME="+name, "GITHUB_EVENT_PATH="+path))
+			}
+			if out, ran := run("pull-request-521-fork.json", "pull_request"); ran ||
+				!strings.Contains(out, "runner-up refuses this job: pull request from a-contributor/tool.") {
+				t.Errorf("a fork's job went on to its next step (%v) or the guard did not refuse it: %s", ran, out)
+			}
+			if out, ran := run("pull-request-527-same-repo.json", "pull_request"); !ran ||
+				!strings.Contains(out, "runner-up: pull_request job from this repository; allowed") {
+				t.Errorf("the repository's own job did not go on (%v): %s", ran, out)
+			}
+		})
+	}
+}
+
+// A guard that cannot run refuses the job as one that says no does.
+func TestHookWhoseGuardCannotRunRefusesTheJob(t *testing.T) {
+	dir := t.TempDir()
+	name, script := "fork-guard.sh", ForkGuardHook(filepath.Join(dir, "gone"))
+	if runtime.GOOS == "windows" {
+		name, script = guardFile, accountGuardScript(filepath.Join(dir, "gone.exe"))
+	}
+	hook := filepath.Join(dir, name)
+	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	run := func(event, name string) (string, string, error) {
-		cmd := testrun.Command(t, "bash", path)
-		for _, kv := range os.Environ() {
-			if !strings.HasPrefix(kv, "GITHUB_EVENT_") {
-				cmd.Env = append(cmd.Env, kv)
-			}
-		}
-		cmd.Env = append(cmd.Env, "GITHUB_EVENT_NAME="+name, "GITHUB_EVENT_PATH="+event)
-		var out, errOut strings.Builder
-		cmd.Stdout, cmd.Stderr = &out, &errOut
-		err := cmd.Run()
-		return out.String(), errOut.String(), err
-	}
-	if _, stderr, err := run(event("pull-request-521-fork.json"), "pull_request"); err == nil ||
-		!strings.HasPrefix(stderr, "runner-up refuses this job: pull request from a-contributor/tool.") {
-		t.Errorf("the hook let a fork's job start: %v %s", err, stderr)
-	}
-	if stdout, stderr, err := run(event("pull-request-527-same-repo.json"), "pull_request"); err != nil ||
-		stdout != "runner-up: pull_request job from this repository; allowed\n" {
-		t.Errorf("the hook refused the repository's own job: %v %s %s", err, stdout, stderr)
+	if out, ran := runAsRunner(t, hook, os.Environ()); ran {
+		t.Errorf("the job went on without its guard: %s", out)
 	}
 }

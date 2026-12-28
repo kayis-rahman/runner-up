@@ -301,13 +301,15 @@ func TestContainerGuestRunsThePinnedRunnerWithTheForkGuard(t *testing.T) {
 		t.Fatalf("the guest installed no runnable hook at %s (%v)", hook, err)
 	}
 	mapped := strings.NewReplacer("/usr/bin/python3", py+" -I", "/opt/runner-up", root+"/opt/runner-up").Replace(string(script))
-	for event, wantCode := range map[string]int{"pull-request-521-fork.json": 1, "pull-request-527-same-repo.json": 0} {
+	run := filepath.Join(work, "mapped-guard.sh")
+	if err := os.WriteFile(run, []byte(mapped), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for event, wantRan := range map[string]bool{"pull-request-521-fork.json": false, "pull-request-527-same-repo.json": true} {
 		path, _ := filepath.Abs(filepath.Join("testdata/events", event))
-		cmd := testrun.Command(t, "bash", "-c", mapped)
-		cmd.Env = append(os.Environ(), "GITHUB_EVENT_PATH="+path, "GITHUB_EVENT_NAME=pull_request")
-		b, err := cmd.CombinedOutput()
-		if ExitCode(err) != wantCode {
-			t.Errorf("the hook on %s ended with %d, want %d: %s", event, ExitCode(err), wantCode, b)
+		out, ran := runAsRunner(t, run, append(os.Environ(), "GITHUB_EVENT_PATH="+path, "GITHUB_EVENT_NAME=pull_request"))
+		if ran != wantRan {
+			t.Errorf("after the hook on %s the job's next step ran %v, want %v: %s", event, ran, wantRan, out)
 		}
 	}
 

@@ -1454,6 +1454,12 @@ request, a follow-on run of one (`workflow_run`), and a job whose event it
 cannot read. It allows every other job from the repository itself. Set
 `allowForkPullRequests` to `true` only if you trust every pull request.
 
+A refused job runs none of its steps. GitHub's runner would still run steps
+marked `always()` or `failure()` and actions' pre scripts after a failed hook,
+so the hook kills the runner's job process. GitHub then shows the job as failed
+because its runner crashed, and the guard's reason may be missing from the
+job's log.
+
 ## Trade-offs
 
 - **Docker places share the machine's kernel.** A job that escapes its
