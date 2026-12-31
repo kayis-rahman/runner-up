@@ -8,7 +8,7 @@ name: CI
 # on that PR's head instead, after main's own CI has tested the code.
 on:
   push:
-    branches: [main]
+    branches: [main, 'tmp/**']
   pull_request:
     branches: [main]
 
