@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -26,8 +27,14 @@ type tokenSource func(ctx context.Context) (string, error)
 // from GH_TOKEN or its own file where there is none.
 func GhToken(gh string) tokenSource {
 	return func(ctx context.Context) (string, error) {
+		// gh would only print the held token back, from a process that a job
+		// run as this user could read it from.
+		if token := heldToken(); token != "" && gh == "gh" {
+			return token, nil
+		}
 		var stderr bytes.Buffer
 		cmd := exec.CommandContext(ctx, gh, "auth", "token", "--hostname", "github.com")
+		cmd.Env = append(os.Environ(), heldSignIn...)
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
 		token := strings.TrimSpace(string(out))

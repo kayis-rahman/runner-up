@@ -52,7 +52,13 @@ place's machine over SSH.
   stores no token: it asks `gh auth token` each time it opens a session,
   each time it signs in to GitHub again, about hourly, and each time it reads
   from GitHub, so a token gh renews, such as a GitHub App installation token,
-  takes effect without a restart.
+  takes effect without a restart. A `GH_TOKEN` or `GITHUB_TOKEN` the
+  coordinator is started with stays with it: it uses that token itself
+  instead of running plain `gh`, hands it to nothing else it starts except
+  another `github.gh` program, and on Linux its own user cannot read it from
+  its process. That does not hide a
+  token stored where jobs can read it (see
+  [Trade-offs](#trade-offs)).
 
 ## Quick start
 
@@ -1495,6 +1501,14 @@ job's log.
   network as the machine does. Use host places only for jobs you trust as
   you trust yourself, and keep the fork guard on. A machine gets one host
   place by default.
+- **A job as the coordinator's user can read its sign-in.** On the
+  coordinator's own machine, a host place runs jobs as that user, who can read
+  whatever file or keychain holds the token, including a systemd
+  `LoadCredential=` folder. Host jobs are not handed `GH_TOKEN`,
+  `GITHUB_TOKEN` or `CREDENTIALS_DIRECTORY`, but to keep the token from them,
+  run them as another user: give the machine an `ssh` entry that signs in as
+  one, such as `jobs@localhost`, with no administrator rights and no `docker`
+  group.
 - **A tart clone and a Windows guest see runner-up.** Their jobs can read
   the runner-up program their fork guard runs, which a tart clone also uses
   for resource readings. It holds no secret.

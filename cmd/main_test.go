@@ -32,6 +32,9 @@ const (
 	// passesEnv names a file the coordinator adds a line to after each pass
 	// of its serve loop, for a test to count.
 	passesEnv = "RUNNER_UP_TEST_PASSES"
+	// signInsEnv names a file the stand-in coordinator adds a line to each
+	// time it opens a session: its version and the token it would sign in with.
+	signInsEnv = "RUNNER_UP_TEST_SIGN_INS"
 )
 
 // trialEnv shortens a new version's trial (coordinator.TrialWindow) in the
@@ -65,7 +68,19 @@ func serveStandIn(path string) int {
 		coordinator.TrialWindow = d
 	}
 	actions := os.Getenv(actionsEnv)
-	clients := func(_ context.Context, target string) (*scaleset.Client, error) {
+	clients := func(ctx context.Context, target string) (*scaleset.Client, error) {
+		if signIns := os.Getenv(signInsEnv); signIns != "" {
+			token, err := coordinator.GhToken("gh")(ctx)
+			if err != nil {
+				return nil, err
+			}
+			f, err := os.OpenFile(signIns, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				return nil, err
+			}
+			defer f.Close()
+			fmt.Fprintln(f, version.Version, token)
+		}
 		return scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
 			GitHubConfigURL:     actions + "/" + target,
 			PersonalAccessToken: "local-only",

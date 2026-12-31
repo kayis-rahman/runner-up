@@ -120,7 +120,8 @@ func (e *e2e) serveAs(program string) {
 // its trial and copies it to its machine, whose jobs then run with it. A
 // later release that stops at once is refused when the supervisor starts the
 // coordinator again: it serves on as the version before, and a job running
-// throughout carries on.
+// throughout carries on. A token the coordinator was started with in its
+// environment goes with it into the version it restarts as.
 func TestCoordinatorRunsTheSetupsReleaseAndGoesBackFromOneThatStops(t *testing.T) {
 	e := newE2E(t)
 	platform := release.Platform(runtime.GOOS, runtime.GOARCH)
@@ -141,7 +142,8 @@ func TestCoordinatorRunsTheSetupsReleaseAndGoesBackFromOneThatStops(t *testing.T
 	defer downloads.Close()
 	home := filepath.Join(e.dir, "home")
 	os.MkdirAll(home, 0o700)
-	e.env = append(e.env, "HOME="+home, trialEnv+"=3s")
+	signIns := filepath.Join(e.dir, "sign-ins")
+	e.env = append(e.env, "HOME="+home, trialEnv+"=3s", "GITHUB_TOKEN=github_pat_11CCCC", signInsEnv+"="+signIns)
 	e.cfg.Release = &config.Release{Version: "v9.0.2", SHA256: map[string]string{platform: sha(goodArchive)}, URL: downloads.URL}
 	e.save()
 	program := filepath.Join(e.cfg.StateDir, "program")
@@ -153,6 +155,9 @@ func TestCoordinatorRunsTheSetupsReleaseAndGoesBackFromOneThatStops(t *testing.T
 	})
 	e.eventually("v9.0.2 is kept after its trial", func() bool {
 		return e.logged(`msg="runner-up kept the new version after its trial" version=v9.0.2`)
+	})
+	e.eventually("v9.0.2 signs in with the token the coordinator was started with", func() bool {
+		return slices.Contains(e.lines(signIns), "v9.0.2 github_pat_11CCCC")
 	})
 	if target, err := os.Readlink(filepath.Join(program, "current")); err != nil || target != "v9.0.2/runner-up" {
 		t.Fatalf("program/current points at %q (%v), want v9.0.2/runner-up", target, err)

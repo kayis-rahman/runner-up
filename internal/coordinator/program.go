@@ -353,7 +353,7 @@ func (p *Program) Exec(r *Restart) error {
 			return err
 		}
 	}
-	err := proc.Exec(r.Path, []string{r.Path, "serve", "--config", p.Setup}, os.Environ())
+	err := proc.Exec(r.Path, []string{r.Path, "serve", "--config", p.Setup}, append(os.Environ(), heldSignIn...))
 	if r.Trial != nil {
 		os.Remove(p.trialPath())
 		p.refuse(r.Version, r.Trial.SHA256, fmt.Sprintf("it could not be run: %v", err))

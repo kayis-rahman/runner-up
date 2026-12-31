@@ -340,6 +340,8 @@ func newE2E(t *testing.T) *e2e {
 		os.MkdirAll(filepath.Join(dir, sub), 0o700)
 	}
 	os.WriteFile(filepath.Join(dir, "bin", "ssh"), []byte(fakeSSH), 0o755)
+	// No test reads the sign-in of whoever runs it.
+	os.WriteFile(filepath.Join(dir, "bin", "gh"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	os.WriteFile(filepath.Join(dir, "bin", "docker"), []byte(fakeDocker), 0o755)
 	os.WriteFile(filepath.Join(dir, "docker", "run.sh"), []byte(fakeRunner), 0o755)
 	e.cfg = &config.Config{

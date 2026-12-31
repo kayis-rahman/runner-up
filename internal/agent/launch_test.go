@@ -77,6 +77,20 @@ func TestEveryPlaceStartsItsRunnerWithTheForkGuardUnlessForksAreAllowed(t *testi
 	}
 }
 
+// Intent (the owner's ask: keep the coordinator's GitHub token out of every
+// job): a host job is not handed the token variables or the credentials
+// folder of the service its agent was started by.
+func TestHostJobIsNotHandedTheCoordinatorsTokenOrCredentials(t *testing.T) {
+	// A systemd service with LoadCredential=, whose wrapper exports the token.
+	service := []string{"HOME=/home/ci", "CREDENTIALS_DIRECTORY=/run/credentials/runner-up.service",
+		"GH_TOKEN=github_pat_11AAAA", "GITHUB_TOKEN=github_pat_11BBBB", "PATH=/usr/bin"}
+	got := hostEnv(service, runnerLaunch{}, "jit", "/tools")
+	want := []string{"HOME=/home/ci", "PATH=/usr/bin", registrationVar + "=jit", "RUNNER_TOOL_CACHE=/tools"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the job was handed %q, want %q", got, want)
+	}
+}
+
 func linuxGuestHanded(a *AgentRun, l runnerLaunch) string {
 	g, err := linuxGuest("x64", l)
 	if err != nil {

@@ -49,6 +49,9 @@ type ServeOptions struct {
 // only if that fails.
 func Serve(ctx context.Context, cfg *config.Config, o ServeOptions) int {
 	log := o.Log
+	if err := keepSignInPrivate(); err != nil {
+		log.Warn("could not close runner-up's process to others of its user; a job run as that user can read the GitHub token from it", "err", err)
+	}
 	program, err := os.Executable()
 	if err != nil {
 		log.Error("could not find runner-up's own program", "err", err)

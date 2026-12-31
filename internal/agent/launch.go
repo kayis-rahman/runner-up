@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kunchenguid/runner-up/internal/config"
@@ -159,14 +160,20 @@ func shellLaunch(l runnerLaunch) string {
 	return b.String()
 }
 
+// hostDropped are the starts of the variables of the agent's environment that
+// no host job is handed.
+var hostDropped = []string{"ACTIONS_RUNNER_", "RUNNER_UP_", "RUNNER_TOOL_CACHE=", "GH_TOKEN=", "GITHUB_TOKEN=", "CREDENTIALS_DIRECTORY="}
+
 // hostEnv is the host runner's environment: the agent's own, without any
 // runner variable of its own, then this place's. The registration came on
 // the agent's standard input; only the runner's environment holds it, in the
-// variable the runner reads and removes.
+// variable the runner reads and removes. On the coordinator's own machine the
+// agent's environment comes from the coordinator's service, so a GitHub token
+// and the folder of the service's credentials stay out too.
 func hostEnv(agentEnv []string, l runnerLaunch, jit, tools string) []string {
 	var env []string
 	for _, kv := range agentEnv {
-		if !strings.HasPrefix(kv, "ACTIONS_RUNNER_") && !strings.HasPrefix(kv, "RUNNER_TOOL_CACHE=") && !strings.HasPrefix(kv, "RUNNER_UP_") {
+		if !slices.ContainsFunc(hostDropped, func(p string) bool { return strings.HasPrefix(kv, p) }) {
 			env = append(env, kv)
 		}
 	}
