@@ -140,13 +140,15 @@ func TestStopLineStopsTheLargestVirtualMacLive(t *testing.T) {
 		}
 	}
 	e.eventually("the largest machine is stopped and its job kept", func() bool { return len(e.saved().DiskStopped) > 0 })
+	// The coordinator logs this once its own delete has returned, after the
+	// disk is already gone, so the line is waited for first.
+	e.eventually("the coordinator says the first try to delete the disk failed", func() bool {
+		return e.logged("could not be deleted when it stopped")
+	})
 	e.eventually("the stopped machine's disk is deleted at the second try", func() bool {
 		_, err := os.Stat(filepath.Join(home, "vms", "runner-up-box-2"))
 		return os.IsNotExist(err)
 	})
-	if !e.logged("could not be deleted when it stopped") {
-		t.Fatalf("the first try to delete the disk did not fail\n%s", e.logs())
-	}
 	if alive(pids["box-2"]) || !alive(pids["box-1"]) {
 		t.Fatalf("box-1's job runs: %v, box-2's: %v; want only box-1's", alive(pids["box-1"]), alive(pids["box-2"]))
 	}
